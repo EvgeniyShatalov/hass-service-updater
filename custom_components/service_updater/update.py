@@ -82,7 +82,9 @@ async def ssh_exec(hass: HomeAssistant, entry: ConfigEntry, remote_cmd: str, tim
 
 
 async def install_debian(hass: HomeAssistant, entry: ConfigEntry, coordinator: ServiceUpdaterCoordinator, data: dict = None) -> None:
-    host = entry.data.get(CONF_HOST)
+    app = entry.data.get(CONF_APP, "")
+    app_title = ADAPTERS[app].title if app in ADAPTERS else "Unknown"
+    
     if data is None:
         data = coordinator.data or {}
         
@@ -96,15 +98,15 @@ async def install_debian(hass: HomeAssistant, entry: ConfigEntry, coordinator: S
         await _send_notify(
             hass, entry,
             title="Debian обновлён",
-            message=f"Хост: `{host}`\nУстановлено пакетов: {len(packages)}",
-            notification_id=f"update_success_debian_{host}",
+            message=f"Хост: **{app_title}**\nУстановлено пакетов: {len(packages)}",
+            notification_id=f"update_success_debian_{entry.entry_id}",
         )
     except Exception as e:
         await _send_notify(
             hass, entry,
             title="Ошибка обновления Debian",
-            message=f"Хост: `{host}`\n```\n{e}\n```",
-            notification_id=f"update_error_debian_{host}",
+            message=f"Хост: **{app_title}**\n```\n{e}\n```",
+            notification_id=f"update_error_debian_{entry.entry_id}",
         )
         raise
     finally:
@@ -113,7 +115,7 @@ async def install_debian(hass: HomeAssistant, entry: ConfigEntry, coordinator: S
 
 async def install_app(hass: HomeAssistant, entry: ConfigEntry, coordinator: ServiceUpdaterCoordinator, data: dict = None) -> None:
     app = entry.data.get(CONF_APP, "")
-    host = entry.data.get(CONF_HOST)
+    app_title = ADAPTERS[app].title if app in ADAPTERS else app.capitalize()
     
     if data is None:
         data = coordinator.data or {}
@@ -150,16 +152,16 @@ async def install_app(hass: HomeAssistant, entry: ConfigEntry, coordinator: Serv
 
         await _send_notify(
             hass, entry,
-            title=f"{app.capitalize()} обновлён",
-            message=f"Хост: `{host}`\nВерсия: `{old_version}` ➔ `{latest}`",
-            notification_id=f"update_success_{app}_{host}",
+            title=f"{app_title} обновлён",
+            message=f"Версия: `{old_version}` ➔ `{latest}`",
+            notification_id=f"update_success_{app}_{entry.entry_id}",
         )
     except Exception as e:
         await _send_notify(
             hass, entry,
-            title=f"Ошибка обновления {app.capitalize()}",
-            message=f"Хост: `{host}`\n```\n{e}\n```",
-            notification_id=f"update_error_{app}_{host}",
+            title=f"Ошибка обновления {app_title}",
+            message=f"```\n{e}\n```",
+            notification_id=f"update_error_{app}_{entry.entry_id}",
         )
         raise
     finally:

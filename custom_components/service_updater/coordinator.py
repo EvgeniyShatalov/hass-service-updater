@@ -157,13 +157,13 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             await install_debian(self.hass, self.entry, self, data)
             
             await self._send_notification(
-                f"✅ **Debian обновлён** на хосте `{self.host}`\n"
+                f"✅ **Debian обновлён** на хосте **{self.adapter.title}**\n"
                 f"Установлено пакетов: {count}"
             )
         except Exception as ex:
             _LOGGER.error("Auto-install Debian failed: %s", ex)
             await self._send_notification(
-                f"❌ **Ошибка обновления Debian** на хосте `{self.host}`\n"
+                f"❌ **Ошибка обновления Debian** на хосте **{self.adapter.title}**\n"
                 f"```\n{ex}\n```"
             )
         finally:
@@ -180,13 +180,13 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             await install_app(self.hass, self.entry, self, data)
             
             await self._send_notification(
-                f"✅ **{self.adapter.title} обновлён** на хосте `{self.host}`\n"
+                f"✅ **{self.adapter.title} обновлён**\n"
                 f"Версия: `{old_ver}` ➔ `{new_ver}`"
             )
         except Exception as ex:
             _LOGGER.error("Auto-install app failed: %s", ex)
             await self._send_notification(
-                f"❌ **Ошибка обновления {self.adapter.title}** на хосте `{self.host}`\n"
+                f"❌ **Ошибка обновления {self.adapter.title}**\n"
                 f"```\n{ex}\n```"
             )
         finally:
