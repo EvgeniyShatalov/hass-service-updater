@@ -40,7 +40,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         self._interval = timedelta(hours=interval_hours) if interval_hours else None
         self._check_time = check_time
 
-        # Хранилище для истории, версий и переключателей
         store_key_hist = f"service_updater_history_{self.app}_{self.host}"
         store_key_ver = f"service_updater_versions_{self.app}_{self.host}"
         store_key_sw = f"service_updater_switches_{self.app}_{self.host}"
@@ -54,14 +53,12 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         self._last_known_versions: dict[str, str] = {}
         self.switches: dict[str, bool] = dict(DEFAULT_SWITCHES)
 
-        # Защита от повторного запуска установки
         self._installing_debian = False
         self._installing_app = False
 
         super().__init__(hass, _LOGGER, name=f"{DOMAIN}_{self.app}", update_interval=self._interval)
 
     async def async_load_history(self) -> None:
-        """Загружает историю, версии и состояния переключателей с диска."""
         stored_hist = await self._store_hist.async_load()
         if stored_hist:
             self._last_debian_upgrade = stored_hist.get("last_upgrade")
@@ -76,7 +73,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             self.switches.update(stored_sw)
 
     async def set_switch(self, key: str, state: bool) -> None:
-        """Изменяет состояние переключателя и сохраняет на диск."""
         self.switches[key] = state
         await self._store_sw.async_save(self.switches)
         self.async_set_updated_data(self.data)
@@ -110,7 +106,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             "debian_upgrade_history": self._upgrade_history,
         }
 
-        # Проверка Debian (только если включен switch)
         if self.switches.get(SWITCH_CHECK_DEBIAN, True):
             data.update(await self._check_debian_with_timeout())
         else:
@@ -120,7 +115,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
                 "apt_pending_packages": [], "debian_error": "Проверка отключена",
             })
 
-        # Проверка приложения (только если включен switch)
         if self.switches.get(SWITCH_CHECK_APP, True):
             data.update(await self._check_program_with_timeout())
         else:
@@ -136,7 +130,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             or data.get(f"{self.app}_update_available", False)
         )
 
-        # Автоматическая установка (с передачей свежих данных для избежания Race Condition)
         if data.get("debian_update_available") and self.switches.get(SWITCH_AUTO_INSTALL_DEBIAN) and not self._installing_debian:
             self._installing_debian = True
             self.hass.async_create_task(self._run_auto_install_debian(data))
@@ -153,9 +146,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             _LOGGER.info("Auto-installing Debian update for %s", self.host)
             packages = data.get("apt_pending_packages", [])
             count = len(packages)
-            
             await install_debian(self.hass, self.entry, self, data)
-            
             await self._send_notification(
                 f"✅ **Debian обновлён** на хосте **{self.adapter.title}**\n"
                 f"Установлено пакетов: {count}"
@@ -163,8 +154,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         except Exception as ex:
             _LOGGER.error("Auto-install Debian failed: %s", ex)
             await self._send_notification(
-                f"❌ **Ошибка обновления Debian** на хосте **{self.adapter.title}**\n"
-                f"```\n{ex}\n```"
+                f"❌ **Ошибка обновления Debian** на хосте **{self.adapter.title}**\n```\n{ex}\n```"
             )
         finally:
             self._installing_debian = False
@@ -173,12 +163,9 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         try:
             from .update import install_app
             _LOGGER.info("Auto-installing app update for %s", self.host)
-            
             old_ver = data.get(f"{self.app}_current", "?")
             new_ver = data.get(f"{self.app}_latest", "?")
-            
             await install_app(self.hass, self.entry, self, data)
-            
             await self._send_notification(
                 f"✅ **{self.adapter.title} обновлён**\n"
                 f"Версия: `{old_ver}` ➔ `{new_ver}`"
@@ -186,14 +173,12 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         except Exception as ex:
             _LOGGER.error("Auto-install app failed: %s", ex)
             await self._send_notification(
-                f"❌ **Ошибка обновления {self.adapter.title}**\n"
-                f"```\n{ex}\n```"
+                f"❌ **Ошибка обновления {self.adapter.title}**\n```\n{ex}\n```"
             )
         finally:
             self._installing_app = False
 
     async def _send_notification(self, message: str) -> None:
-        """Отправляет уведомление во внешний сервис (если настроен)."""
         notify_entity = self.entry.options.get("notify_entity")
         if not notify_entity:
             return
@@ -272,6 +257,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         release_notes = "Описание изменений недоступно."
         error_msg = None
 
+        # 1. Получаем текущую версию
         try:
             if key == "torrserver":
                 raw_version = (await self.ssh_exec(
@@ -305,33 +291,22 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             if current:
                 error_msg = f"{error_msg} (показана из кэша)" if error_msg else "Показана из кэша"
 
+        # 2. Получаем последнюю версию
         try:
             if key == "cloudpub":
-                release_url = "https://cloudpub.ru/download/"
-                release_notes = "Команда `clo upgrade` загружает и устанавливает последнюю стабильную версию с официального сервера CloudPub."
-                headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
-                try:
-                    url = "https://cloudpub.ru/download/stable/clo-latest-stable-linux-x86_64.tar.gz"
-                    async with self.session.get(url, allow_redirects=True, headers=headers, timeout=15) as resp:
-                        cd = resp.headers.get("Content-Disposition", "")
-                        match = re.search(r'clo-(\d+\.\d+\.\d+)-', cd)
-                        if match: latest = match.group(1)
-                        else:
-                            match = re.search(r'clo-(\d+\.\d+\.\d+)-', str(resp.url))
-                            if match: latest = match.group(1)
-                except Exception as ex:
-                    _LOGGER.debug("Не удалось прочитать заголовки: %s", ex)
-                if not latest:
-                    try:
-                        async with self.session.get("https://cloudpub.ru/", headers=headers, timeout=10) as resp:
-                            if resp.status == 200:
-                                html = await resp.text()
-                                match = re.search(r'clo-(\d+\.\d+\.\d+)-stable', html)
-                                if not match: match = re.search(r'CLOUDPUB\s+(\d+\.\d+\.\d+)', html)
-                                if match: latest = match.group(1)
-                    except Exception as ex:
-                        _LOGGER.debug("Не удалось спарсить: %s", ex)
-                if not latest: latest = current
+                # ИСПОЛЬЗУЕМ DOCKER HUB ВМЕСТО САЙТА
+                api_url = "https://hub.docker.com/v2/repositories/cloudpub/cloudpub/tags?page_size=10"
+                async with self.session.get(api_url, timeout=10) as resp:
+                    if resp.status == 200:
+                        data = await resp.json()
+                        for tag in data.get("results", []):
+                            name = tag.get("name", "")
+                            match = re.search(r'^(\d+\.\d+\.\d+)$', name)
+                            if match:
+                                latest = match.group(1)
+                                break
+                release_url = "https://hub.docker.com/r/cloudpub/cloudpub/tags"
+                release_notes = "Версия получена из официального реестра Docker Hub."
             else:
                 api = f"https://api.github.com/repos/{adapter.github_repo}/releases/latest"
                 async with self.session.get(api, timeout=10) as resp:
@@ -345,7 +320,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
                         release_notes = release_notes[:3000]
         except Exception as ex:
             _LOGGER.warning("Не удалось получить последнюю версию %s: %s", key, ex)
-            if not error_msg: error_msg = f"Ошибка GitHub: {ex}"
+            if not error_msg: error_msg = f"Ошибка получения версии: {ex}"
 
         result[f"{key}_current"] = current
         result[f"{key}_release_url"] = release_url
