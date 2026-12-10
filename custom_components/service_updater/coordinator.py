@@ -40,18 +40,24 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         self._interval = timedelta(hours=interval_hours) if interval_hours else None
         self._check_time = check_time
 
+        # Хранилище
         store_key_hist = f"service_updater_history_{self.app}_{self.host}"
         store_key_ver = f"service_updater_versions_{self.app}_{self.host}"
         store_key_sw = f"service_updater_switches_{self.app}_{self.host}"
+        store_key_notif = f"service_updater_notified_{self.app}_{self.host}" # Для запоминания отправленных уведомлений
         
         self._store_hist = Store(hass, 1, store_key_hist)
         self._store_ver = Store(hass, 1, store_key_ver)
         self._store_sw = Store(hass, 1, store_key_sw)
+        self._store_notif = Store(hass, 1, store_key_notif)
 
         self._last_debian_upgrade: dict | None = None
         self._upgrade_history: list[dict] = []
         self._last_known_versions: dict[str, str] = {}
         self.switches: dict[str, bool] = dict(DEFAULT_SWITCHES)
+        
+        # Список версий, по которым уже отправлено уведомление о появлении
+        self._notified_versions: set[str] = set()
 
         self._installing_debian = False
         self._installing_app = False
@@ -71,6 +77,10 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         stored_sw = await self._store_sw.async_load()
         if stored_sw:
             self.switches.update(stored_sw)
+            
+        stored_notif = await self._store_notif.async_load()
+        if stored_notif:
+            self._notified_versions = set(stored_notif)
 
     async def set_switch(self, key: str, state: bool) -> None:
         self.switches[key] = state
@@ -106,6 +116,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             "debian_upgrade_history": self._upgrade_history,
         }
 
+        # Проверка Debian
         if self.switches.get(SWITCH_CHECK_DEBIAN, True):
             data.update(await self._check_debian_with_timeout())
         else:
@@ -115,6 +126,7 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
                 "apt_pending_packages": [], "debian_error": "Проверка отключена",
             })
 
+        # Проверка приложения
         if self.switches.get(SWITCH_CHECK_APP, True):
             data.update(await self._check_program_with_timeout())
         else:
@@ -130,6 +142,10 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             or data.get(f"{self.app}_update_available", False)
         )
 
+        # --- УВЕДОМЛЕНИЕ О НАЙДЕННОМ ОБНОВЛЕНИИ ---
+        await self._maybe_notify_available(data)
+
+        # Автоматическая установка
         if data.get("debian_update_available") and self.switches.get(SWITCH_AUTO_INSTALL_DEBIAN) and not self._installing_debian:
             self._installing_debian = True
             self.hass.async_create_task(self._run_auto_install_debian(data))
@@ -140,10 +156,43 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
 
         return data
 
+    async def _maybe_notify_available(self, data: dict) -> None:
+        """Отправляет уведомление о появлении обновления (один раз на версию)."""
+        notifications = []
+        
+        # Debian
+        if data.get("debian_update_available"):
+            count = data.get("apt_pending_count", 0)
+            notif_key = f"debian_{count}" # Уникальный ключ для этой партии пакетов
+            if notif_key not in self._notified_versions:
+                notifications.append(
+                    f"🔔 **Доступно обновление Debian** на хосте **{self.adapter.title}**\n"
+                    f"Пакетов к обновлению: {count}"
+                )
+                self._notified_versions.add(notif_key)
+        
+        # Приложение
+        app_key = self.app
+        if data.get(f"{app_key}_update_available"):
+            old_ver = data.get(f"{app_key}_current", "?")
+            new_ver = data.get(f"{app_key}_latest", "?")
+            notif_key = f"{app_key}_{new_ver}"
+            if notif_key not in self._notified_versions:
+                notifications.append(
+                    f"🔔 **Доступно обновление {self.adapter.title}**\n"
+                    f"Версия: `{old_ver}` ➔ `{new_ver}`"
+                )
+                self._notified_versions.add(notif_key)
+
+        if notifications:
+            # Сохраняем на диск, чтобы не спамить после перезагрузки
+            await self._store_notif.async_save(list(self._notified_versions))
+            for msg in notifications:
+                await self._send_notification(msg)
+
     async def _run_auto_install_debian(self, data: dict) -> None:
         try:
             from .update import install_debian
-            _LOGGER.info("Auto-installing Debian update for %s", self.host)
             packages = data.get("apt_pending_packages", [])
             count = len(packages)
             await install_debian(self.hass, self.entry, self, data)
@@ -162,7 +211,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
     async def _run_auto_install_app(self, data: dict) -> None:
         try:
             from .update import install_app
-            _LOGGER.info("Auto-installing app update for %s", self.host)
             old_ver = data.get(f"{self.app}_current", "?")
             new_ver = data.get(f"{self.app}_latest", "?")
             await install_app(self.hass, self.entry, self, data)
@@ -257,7 +305,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
         release_notes = "Описание изменений недоступно."
         error_msg = None
 
-        # 1. Получаем текущую версию
         try:
             if key == "torrserver":
                 raw_version = (await self.ssh_exec(
@@ -291,10 +338,8 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
             if current:
                 error_msg = f"{error_msg} (показана из кэша)" if error_msg else "Показана из кэша"
 
-        # 2. Получаем последнюю версию
         try:
             if key == "cloudpub":
-                # ИСПОЛЬЗУЕМ DOCKER HUB ВМЕСТО САЙТА
                 api_url = "https://hub.docker.com/v2/repositories/cloudpub/cloudpub/tags?page_size=10"
                 async with self.session.get(api_url, timeout=10) as resp:
                     if resp.status == 200:
