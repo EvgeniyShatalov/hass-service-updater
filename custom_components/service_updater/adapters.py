@@ -31,7 +31,7 @@ ADAPTERS: dict[str, ServiceAdapter] = {
         key="torrserver", title="TorrServer",
         github_repo="YouROK/TorrServer",
         default_port=8090,
-        version_url_path="/", # <-- Изменено на главную страницу
+        version_url_path="/",
         asset_pattern="torrserver-linux-amd64",
         restart_service="torrserver.service",
     ),
@@ -49,5 +49,11 @@ ADAPTERS: dict[str, ServiceAdapter] = {
         version_url_path="/api/version",
         is_docker=True,
         docker_service_name="frigate",
+    ),
+    "happ_cli": ServiceAdapter(
+        key="happ_cli", title="Happ CLI",
+        github_repo="GenkaOk/happ-cli",
+        default_port=0,
+        restart_service="happ.service",
     ),
 }

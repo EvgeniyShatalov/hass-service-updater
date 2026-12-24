@@ -19,7 +19,12 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-APPS = {"torrserver": "TorrServer", "cloudpub": "CloudPub", "frigate": "Frigate (Docker)"}
+APPS = {
+    "torrserver": "TorrServer",
+    "cloudpub": "CloudPub",
+    "frigate": "Frigate (Docker)",
+    "happ_cli": "Happ CLI",
+}
 
 
 def _key_paths(hass) -> tuple[Path, Path]:
@@ -149,6 +154,13 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/bin/systemctl restart torrserver.service"
         elif self._app == "cloudpub":
             sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/local/bin/clo, /usr/bin/systemctl restart cloudpub.service"
+        elif self._app == "happ_cli":
+            sudo_cmd = (
+                "/usr/bin/apt-get update, "
+                "/usr/bin/apt-get upgrade, "
+                "/usr/local/bin/happ, "
+                "/usr/bin/systemctl restart happ.service"
+            )
         else:
             sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/bin/docker compose"
 
@@ -191,9 +203,7 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class ServiceUpdaterOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None) -> FlowResult:
-        """Единый экран настроек."""
         if user_input is not None:
-            # Обновляем базовые данные (IP, порт)
             new_data = {
                 **self.config_entry.data,
                 CONF_HOST: user_input[CONF_HOST],
@@ -202,7 +212,6 @@ class ServiceUpdaterOptionsFlow(config_entries.OptionsFlow):
             }
             self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
 
-            # Сохраняем опции
             options_data = {
                 CONF_SCAN_INTERVAL_HOURS: user_input.get(CONF_SCAN_INTERVAL_HOURS, DEFAULT_SCAN_INTERVAL_HOURS),
                 CONF_CHECK_TIME: user_input.get(CONF_CHECK_TIME) or None,
@@ -210,7 +219,6 @@ class ServiceUpdaterOptionsFlow(config_entries.OptionsFlow):
             }
             return self.async_create_entry(title="", data=options_data)
 
-        # Текущие значения
         current_host = self.config_entry.data.get(CONF_HOST, "")
         current_port = self.config_entry.data.get(CONF_SSH_PORT, DEFAULT_SSH_PORT)
         current_user = self.config_entry.data.get(CONF_SSH_USER, DEFAULT_SSH_USER)
@@ -227,7 +235,6 @@ class ServiceUpdaterOptionsFlow(config_entries.OptionsFlow):
                 description={"suggested_value": current_notify},
             ): selector.EntitySelector(selector.EntitySelectorConfig(domain="notify")),
             
-            # Текстовое поле для интервала (вместо слайдера)
             vol.Required(CONF_SCAN_INTERVAL_HOURS, default=current_interval): selector.NumberSelector(
                 selector.NumberSelectorConfig(
                     min=SCAN_INTERVAL_MIN_HOURS, 
@@ -236,7 +243,6 @@ class ServiceUpdaterOptionsFlow(config_entries.OptionsFlow):
                 )
             ),
             
-            # Необязательное поле для точного времени
             vol.Optional(
                 CONF_CHECK_TIME,
                 description={"suggested_value": current_time},

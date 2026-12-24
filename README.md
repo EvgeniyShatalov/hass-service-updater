@@ -7,7 +7,7 @@
 <a name="english"></a>
 ## 🇬🇧 English
 
-**Service Updater** is a Home Assistant integration designed to centrally monitor and install updates for the **Debian operating system** and **specific applications** (TorrServer, CloudPub, Frigate) on remote servers via SSH. 
+**Service Updater** is a Home Assistant integration designed to centrally monitor and install updates for the **Debian operating system** and **specific applications** (TorrServer, CloudPub, Frigate, Happ CLI) on remote servers via SSH. 
 
 This integration replaces bash scripts and MQTT workarounds with native Python code and a clean user interface.
 
@@ -28,6 +28,7 @@ This integration replaces bash scripts and MQTT workarounds with native Python c
 | **TorrServer** | HTTP API (`/echo`) | Binary download + systemd restart |
 | **CloudPub** | CLI (`clo --version`) | Binary download + systemd restart |
 | **Frigate** | HTTP API (`/api/version`) | `docker compose pull` + `up -d` |
+| **Happ CLI** | CLI (`happ --version`) | `happ update` + `systemctl restart happ.service` |
 | **Debian OS** | SSH (`apt list --upgradable`) | `apt-get upgrade -y` |
 
 ### ⚙️ Remote Host Requirements
@@ -38,6 +39,9 @@ This integration replaces bash scripts and MQTT workarounds with native Python c
     *   **TorrServer:** `/usr/bin/systemctl restart torrserver.service`
     *   **CloudPub:** `/usr/bin/systemctl restart cloudpub.service`
     *   **Frigate:** `/usr/bin/docker compose` (if the user is not in the `docker` group).
+    *   **Happ CLI:** `/usr/local/bin/happ`, `/usr/bin/systemctl restart happ.service`
+
+The integration automatically adds the required sudoers entries on step 3 of the setup wizard.
 
 ### 🚀 Installation
 
@@ -76,7 +80,7 @@ Call these services in your automations (via `action` in YAML):
 <a name="russian"></a>
 ## 🇷🇺 Русский
 
-**Service Updater** — это интеграция для Home Assistant, предназначенная для централизованного мониторинга и установки обновлений **операционной системы Debian** и **конкретных приложений** (TorrServer, CloudPub, Frigate) на удалённых серверах через SSH. 
+**Service Updater** — это интеграция для Home Assistant, предназначенная для централизованного мониторинга и установки обновлений **операционной системы Debian** и **конкретных приложений** (TorrServer, CloudPub, Frigate, Happ CLI) на удалённых серверах через SSH. 
 
 Интеграция заменяет bash-скрипты и MQTT-костыли на полностью нативный Python-код с красивым интерфейсом.
 
@@ -97,6 +101,7 @@ Call these services in your automations (via `action` in YAML):
 | **TorrServer** | HTTP API (`/echo`) | Скачивание бинарника + перезапуск systemd |
 | **CloudPub** | CLI (`clo --version`) | Скачивание бинарника + перезапуск systemd |
 | **Frigate** | HTTP API (`/api/version`) | `docker compose pull` + `up -d` |
+| **Happ CLI** | CLI (`happ --version`) | `happ update` + `systemctl restart happ.service` |
 | **Debian OS** | SSH (`apt list --upgradable`) | `apt-get upgrade -y` |
 
 ### ⚙️ Требования к удалённым хостам
@@ -107,6 +112,9 @@ Call these services in your automations (via `action` in YAML):
     *   Для **TorrServer**: `/usr/bin/systemctl restart torrserver.service`
     *   Для **CloudPub**: `/usr/bin/systemctl restart cloudpub.service`
     *   Для **Frigate**: `/usr/bin/docker compose` (если пользователь не в группе `docker`).
+    *   Для **Happ CLI**: `/usr/local/bin/happ`, `/usr/bin/systemctl restart happ.service`
+
+Интеграция автоматически добавляет нужные строки в `sudoers` на третьем шаге мастера настройки.
 
 ### 🚀 Установка
 

@@ -12,7 +12,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator: ServiceUpdaterCoordinator = entry.runtime_data
     app = entry.data.get(CONF_APP, "")
     entities: list = []
-    if app in ("torrserver", "cloudpub", "frigate"):
+    if app in ("torrserver", "cloudpub", "frigate", "happ_cli"):
         entities.append(AppUpdateBinarySensor(coordinator, entry))
         entities.append(DebianUpdateBinarySensor(coordinator, entry))
     async_add_entities(entities)

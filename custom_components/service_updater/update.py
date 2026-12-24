@@ -37,8 +37,6 @@ async def _send_notify(
     message: str,
     notification_id: str,
 ) -> None:
-    """Отправляет уведомление в HA и, если настроено, во внешний сервис."""
-    # 1. Всегда показываем в HA
     persistent_notification.async_create(
         hass,
         message,
@@ -46,7 +44,6 @@ async def _send_notify(
         notification_id=notification_id,
     )
 
-    # 2. Опционально — во внешний сервис (Telegram, VK и т.д.)
     notify_entity = entry.options.get(CONF_NOTIFY_ENTITY)
     if not notify_entity:
         return
@@ -147,6 +144,18 @@ async def install_app(hass: HomeAssistant, entry: ConfigEntry, coordinator: Serv
         elif app == "cloudpub":
             await ssh_exec(hass, entry, "sudo /usr/local/bin/clo upgrade", timeout=300)
             await asyncio.sleep(10)
+        elif app == "happ_cli":
+            # 1. Встроенный самообновлятор Happ CLI
+            await ssh_exec(hass, entry, "sudo -n /usr/local/bin/happ update", timeout=300)
+            await asyncio.sleep(5)
+            # 2. Перезапуск systemd-юнита (happ update может не перезапускать сервис)
+            if adapter.restart_service:
+                await ssh_exec(
+                    hass, entry,
+                    f"sudo -n /usr/bin/systemctl restart {adapter.restart_service}",
+                    timeout=60,
+                )
+            await asyncio.sleep(5)
         else:
             raise HomeAssistantError(f"Неизвестное приложение {app}")
 

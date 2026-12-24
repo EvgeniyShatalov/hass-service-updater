@@ -15,7 +15,7 @@ install_debian:
 
 install_app:
   name: Установить обновление приложения
-  description: Обновляет TorrServer / CloudPub / Frigate по SSH.
+  description: Обновляет TorrServer / CloudPub / Frigate / Happ CLI по SSH.
   fields:
     entry_id:
       name: ID записи

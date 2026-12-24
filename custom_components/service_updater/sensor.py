@@ -14,7 +14,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     coordinator: ServiceUpdaterCoordinator = entry.runtime_data
     app = entry.data.get(CONF_APP, "")
     entities: list = []
-    if app in ("torrserver", "cloudpub", "frigate"):
+    if app in ("torrserver", "cloudpub", "frigate", "happ_cli"):
         entities.append(AppVersionSensor(coordinator, entry))
         entities.append(DebianLastUpgradeSensor(coordinator, entry))
         entities.append(NextCheckSensor(coordinator, entry))
