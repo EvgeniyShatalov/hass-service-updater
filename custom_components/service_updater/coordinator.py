@@ -183,36 +183,18 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
     async def _run_auto_install_debian(self, data: dict) -> None:
         try:
             from .update import install_debian
-            packages = data.get("apt_pending_packages", [])
-            count = len(packages)
             await install_debian(self.hass, self.entry, self, data)
-            await self._send_notification(
-                f"✅ **Debian обновлён** на хосте **{self.adapter.title}**\n"
-                f"Установлено пакетов: {count}"
-            )
         except Exception as ex:
             _LOGGER.error("Auto-install Debian failed: %s", ex)
-            await self._send_notification(
-                f"❌ **Ошибка обновления Debian** на хосте **{self.adapter.title}**\n```\n{ex}\n```"
-            )
         finally:
             self._installing_debian = False
 
     async def _run_auto_install_app(self, data: dict) -> None:
         try:
             from .update import install_app
-            old_ver = data.get(f"{self.app}_current", "?")
-            new_ver = data.get(f"{self.app}_latest", "?")
             await install_app(self.hass, self.entry, self, data)
-            await self._send_notification(
-                f"✅ **{self.adapter.title} обновлён**\n"
-                f"Версия: `{old_ver}` ➔ `{new_ver}`"
-            )
         except Exception as ex:
             _LOGGER.error("Auto-install app failed: %s", ex)
-            await self._send_notification(
-                f"❌ **Ошибка обновления {self.adapter.title}**\n```\n{ex}\n```"
-            )
         finally:
             self._installing_app = False
 
@@ -316,7 +298,6 @@ class ServiceUpdaterCoordinator(DataUpdateCoordinator[dict]):
                 match = re.search(r'(\d+\.\d+\.\d+)', raw_version)
                 current = match.group(1) if match else raw_version
             elif key == "happ_cli":
-                # Happ CLI — версия через `happ --version` по SSH
                 raw_version = (await self.ssh_exec("happ --version 2>&1 || true")).strip()
                 match = re.search(r'(\d+\.\d+\.\d+)', raw_version)
                 current = match.group(1) if match else None

@@ -156,6 +156,7 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "/usr/bin/apt-get upgrade, "
                 "/usr/bin/apt-get autoremove, "
                 "/usr/bin/apt-get autoclean, "
+                "/usr/bin/apt-get clean, "
                 "/usr/bin/systemctl restart torrserver.service"
             )
         elif self._app == "cloudpub":
@@ -164,6 +165,7 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "/usr/bin/apt-get upgrade, "
                 "/usr/bin/apt-get autoremove, "
                 "/usr/bin/apt-get autoclean, "
+                "/usr/bin/apt-get clean, "
                 "/usr/local/bin/clo, "
                 "/usr/bin/systemctl restart cloudpub.service"
             )
@@ -173,6 +175,7 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "/usr/bin/apt-get upgrade, "
                 "/usr/bin/apt-get autoremove, "
                 "/usr/bin/apt-get autoclean, "
+                "/usr/bin/apt-get clean, "
                 "/usr/local/bin/happ, "
                 "/usr/bin/systemctl restart happ.service"
             )
@@ -182,6 +185,7 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 "/usr/bin/apt-get upgrade, "
                 "/usr/bin/apt-get autoremove, "
                 "/usr/bin/apt-get autoclean, "
+                "/usr/bin/apt-get clean, "
                 "/usr/bin/docker compose"
             )
 

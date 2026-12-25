@@ -95,12 +95,19 @@ async def install_debian(
 
     packages = data.get("apt_pending_packages", [])
 
+    _CLEAN      = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get clean -y"
     _AUTOREMOVE = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y"
     _AUTOCLEAN  = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get autoclean -y"
     _UPGRADE    = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get upgrade -y"
 
     try:
-        # --- 1. ПРЕ-ОЧИСТКА: освобождаем /boot перед установкой нового ядра ---
+        # --- 0. Очистка кэша APT: освобождает /var/cache/apt/archives ---
+        try:
+            await ssh_exec(hass, entry, _CLEAN, timeout=120)
+        except Exception as clean_err:
+            _LOGGER.warning("apt-get clean failed (продолжаем): %s", clean_err)
+
+        # --- 1. ПРЕ-ОЧИСТКА: старые ядра и ненужные пакеты ---
         try:
             await ssh_exec(hass, entry, _AUTOREMOVE, timeout=300)
             await ssh_exec(hass, entry, _AUTOCLEAN, timeout=120)
@@ -110,7 +117,7 @@ async def install_debian(
         # --- 2. UPGRADE ---
         await ssh_exec(hass, entry, _UPGRADE, timeout=600)
 
-        # --- 3. ПОСТ-ОЧИСТКА: удаляем старое ядро, ставшее ненужным ---
+        # --- 3. ПОСТ-ОЧИСТКА: старое ядро, ставшее ненужным ---
         try:
             await ssh_exec(hass, entry, _AUTOREMOVE, timeout=300)
             await ssh_exec(hass, entry, _AUTOCLEAN, timeout=120)
