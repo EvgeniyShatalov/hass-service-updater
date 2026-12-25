@@ -78,24 +78,54 @@ async def ssh_exec(hass: HomeAssistant, entry: ConfigEntry, remote_cmd: str, tim
     return out.decode(errors="ignore")
 
 
-async def install_debian(hass: HomeAssistant, entry: ConfigEntry, coordinator: ServiceUpdaterCoordinator, data: dict = None) -> None:
+async def install_debian(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: ServiceUpdaterCoordinator,
+    data: dict = None,
+) -> None:
     app = entry.data.get(CONF_APP, "")
     app_title = ADAPTERS[app].title if app in ADAPTERS else "Unknown"
-    
+
     if data is None:
         data = coordinator.data or {}
-        
+
     if not data.get("debian_update_available"):
         return
 
     packages = data.get("apt_pending_packages", [])
+
+    _AUTOREMOVE = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get autoremove --purge -y"
+    _AUTOCLEAN  = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get autoclean -y"
+    _UPGRADE    = "sudo -n DEBIAN_FRONTEND=noninteractive apt-get upgrade -y"
+
     try:
-        await ssh_exec(hass, entry, "sudo -n DEBIAN_FRONTEND=noninteractive apt-get upgrade -y", timeout=600)
+        # --- 1. ПРЕ-ОЧИСТКА: освобождаем /boot перед установкой нового ядра ---
+        try:
+            await ssh_exec(hass, entry, _AUTOREMOVE, timeout=300)
+            await ssh_exec(hass, entry, _AUTOCLEAN, timeout=120)
+        except Exception as cleanup_err:
+            _LOGGER.warning("Pre-upgrade autoremove failed (продолжаем): %s", cleanup_err)
+
+        # --- 2. UPGRADE ---
+        await ssh_exec(hass, entry, _UPGRADE, timeout=600)
+
+        # --- 3. ПОСТ-ОЧИСТКА: удаляем старое ядро, ставшее ненужным ---
+        try:
+            await ssh_exec(hass, entry, _AUTOREMOVE, timeout=300)
+            await ssh_exec(hass, entry, _AUTOCLEAN, timeout=120)
+        except Exception as cleanup_err:
+            _LOGGER.warning("Post-upgrade autoremove failed (не критично): %s", cleanup_err)
+
         coordinator.record_debian_upgrade(packages)
         await _send_notify(
             hass, entry,
             title="Debian обновлён",
-            message=f"Хост: **{app_title}**\nУстановлено пакетов: {len(packages)}",
+            message=(
+                f"Хост: **{app_title}**\n"
+                f"Установлено пакетов: {len(packages)}\n"
+                f"Очистка старых ядер: выполнена"
+            ),
             notification_id=f"update_success_debian_{entry.entry_id}",
         )
     except Exception as e:

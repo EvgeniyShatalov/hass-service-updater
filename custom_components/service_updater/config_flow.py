@@ -151,18 +151,39 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self._create_entry()
 
         if self._app == "torrserver":
-            sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/bin/systemctl restart torrserver.service"
+            sudo_cmd = (
+                "/usr/bin/apt-get update, "
+                "/usr/bin/apt-get upgrade, "
+                "/usr/bin/apt-get autoremove, "
+                "/usr/bin/apt-get autoclean, "
+                "/usr/bin/systemctl restart torrserver.service"
+            )
         elif self._app == "cloudpub":
-            sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/local/bin/clo, /usr/bin/systemctl restart cloudpub.service"
+            sudo_cmd = (
+                "/usr/bin/apt-get update, "
+                "/usr/bin/apt-get upgrade, "
+                "/usr/bin/apt-get autoremove, "
+                "/usr/bin/apt-get autoclean, "
+                "/usr/local/bin/clo, "
+                "/usr/bin/systemctl restart cloudpub.service"
+            )
         elif self._app == "happ_cli":
             sudo_cmd = (
                 "/usr/bin/apt-get update, "
                 "/usr/bin/apt-get upgrade, "
+                "/usr/bin/apt-get autoremove, "
+                "/usr/bin/apt-get autoclean, "
                 "/usr/local/bin/happ, "
                 "/usr/bin/systemctl restart happ.service"
             )
-        else:
-            sudo_cmd = "/usr/bin/apt-get update, /usr/bin/apt-get upgrade, /usr/bin/docker compose"
+        else:  # frigate
+            sudo_cmd = (
+                "/usr/bin/apt-get update, "
+                "/usr/bin/apt-get upgrade, "
+                "/usr/bin/apt-get autoremove, "
+                "/usr/bin/apt-get autoclean, "
+                "/usr/bin/docker compose"
+            )
 
         full_command = (
             f"mkdir -p ~/.ssh && chmod 700 ~/.ssh\n"
@@ -182,7 +203,12 @@ class ServiceUpdaterConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Optional("full_command", default=full_command): selector.TextSelector(selector.TextSelectorConfig(multiline=True)),
             vol.Optional("action", default="check"): vol.In(["check", "finish"]),
         })
-        return self.async_show_form(step_id="show_command", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="show_command", data_schema=schema, errors=errors,
+            description_placeholders={
+                "instruction": "Скопируйте команду ниже и выполните её на удалённом хосте. После этого нажмите «Проверить подключение».",
+            },
+        )
 
     async def _create_entry(self) -> FlowResult:
         await self.async_set_unique_id(f"{self._app}_{self._ssh_user}@{self._host}:{self._ssh_port}")
